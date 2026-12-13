@@ -17,8 +17,23 @@ app.use((req, res, next) => {
     parser(req, res, next);
 });
 app.use(cookieParser());
+const allowedOrigins = new Set([
+    "https://moncours-frontend.onrender.com",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]);
 app.use(cors({
-    origin: "https://moncours-frontend.onrender.com",
+    origin: (origin, callback) => {
+        const configuredFrontend = process.env.FRONTEND_URL;
+        if (
+            !origin ||
+            allowedOrigins.has(origin) ||
+            origin === configuredFrontend
+        ) {
+            return callback(null, true);
+        }
+        return callback(new Error("Origin is not allowed by CORS"));
+    },
     credentials: true,
   }),
 );
