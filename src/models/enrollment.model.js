@@ -13,6 +13,13 @@ const enrollmentSchema = new mongoose.Schema({
     enrolledAt: {
         type: Date,
         default: Date.now
+    },
+    completedLectureIds: {
+        type: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "lecture",
+        }],
+        default: [],
     }
 }) 
 enrollmentSchema.index(

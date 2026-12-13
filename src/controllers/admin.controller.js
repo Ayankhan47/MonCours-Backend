@@ -2,6 +2,87 @@
 import userModel from "../models/user.model.js";
 import sendEmail from "../utils/sendEmail.js";
 import mongoose from "mongoose";
+import courseModel from "../models/course.model.js";
+import enrollmentModel from "../models/enrollment.model.js";
+
+export const getDashboardOverview = async (req, res, next) => {
+  try {
+    const [
+      totalUsers,
+      students,
+      instructors,
+      pendingInstructors,
+      courses,
+      enrollments,
+    ] = await Promise.all([
+      userModel.countDocuments(),
+      userModel.countDocuments({ role: "student" }),
+      userModel.countDocuments({ role: "instructor" }),
+      userModel.countDocuments({ role: "pending_instructor" }),
+      courseModel.countDocuments(),
+      enrollmentModel.countDocuments(),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        totalUsers,
+        students,
+        instructors,
+        pendingInstructors,
+        courses,
+        enrollments,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getUsers = async (req, res, next) => {
+  try {
+    const validRoles = ["student", "pending_instructor", "instructor", "admin"];
+    const filter = {};
+    const { role, search } = req.query;
+
+    if (role && role !== "all") {
+      if (!validRoles.includes(role)) {
+        return res.status(400).json({ message: "Invalid user role filter" });
+      }
+      filter.role = role;
+    }
+
+    if (typeof search === "string" && search.trim()) {
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.$or = [
+        { name: { $regex: escapedSearch, $options: "i" } },
+        { email: { $regex: escapedSearch, $options: "i" } },
+      ];
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const [users, totalUsers] = await Promise.all([
+      userModel
+        .find(filter)
+        .select("name email role")
+        .sort({ _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      userModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: users,
+      currentPage: page,
+      totalPages: Math.ceil(totalUsers / limit),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const getPendingInstructors = async (req, res) => {
   try {

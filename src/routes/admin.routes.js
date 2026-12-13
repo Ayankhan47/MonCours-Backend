@@ -4,12 +4,17 @@ import verifyToken from "../middleware/verifyToken.js";
 import identifyRole from "../middleware/identifyRole.js";
 
 import {
+  getDashboardOverview,
   getPendingInstructors,
   approveInstructor,
   rejectInstructor,
+  getUsers,
 } from "../controllers/admin.controller.js";
 
 const router = express.Router();
+
+router.get("/overview", verifyToken, identifyRole("admin"), getDashboardOverview);
+router.get("/users", verifyToken, identifyRole("admin"), getUsers);
 
 router.get(
   "/instructors/pending",

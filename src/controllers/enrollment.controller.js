@@ -1,5 +1,6 @@
 import enrollmentModel from "../models/enrollment.model.js";
 import courseModel from "../models/course.model.js";
+import lectureModel from "../models/lecture.model.js";
 
 export const enrollCourse = async (req, res, next) => {
   const { courseId } = req.params;
@@ -35,7 +36,14 @@ export const getEnrolledCourses = async (req, res, next) => {
   try {
     const enrollments = await enrollmentModel
       .find({ studentId: req.user.id })
-      .populate("courseId", "title description price category");
+      .populate({
+        path: "courseId",
+        select: "title description price category thumbnail createdBy",
+        populate: {
+          path: "createdBy",
+          select: "name",
+        },
+      });
 
     res.status(200).json({
       count: enrollments.length,
@@ -72,6 +80,69 @@ export const unenrollCourse = async (req, res, next) => {
       res.status(200).json({
         message: "Unenrolled Successfully",
       });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const completeLecture = async (req, res, next) => {
+  const { courseId, lectureId } = req.params;
+
+  try {
+    const course = await courseModel.findById(courseId).select("_id");
+    if (!course) {
+      return res.status(404).json({ message: "Course not found" });
+    }
+
+    const lecture = await lectureModel
+      .findOne({ _id: lectureId, courseId })
+      .select("_id");
+    if (!lecture) {
+      return res.status(404).json({ message: "Lesson not found in this course" });
+    }
+
+    const enrollment = await enrollmentModel.findOne({
+      studentId: req.user.id,
+      courseId,
+    });
+    if (!enrollment) {
+      return res.status(403).json({
+        message: "Enroll in this course to save lesson progress.",
+      });
+    }
+
+    const updatedEnrollment = await enrollmentModel.findOneAndUpdate(
+      { _id: enrollment._id },
+      { $addToSet: { completedLectureIds: lecture._id } },
+      { returnDocument: "after" },
+    ).select("completedLectureIds");
+    if (!updatedEnrollment) {
+      return res.status(403).json({
+        message: "Enrollment is required to save lesson progress.",
+      });
+    }
+    const [totalLessons, completedLessons] = await Promise.all([
+      lectureModel.countDocuments({ courseId }),
+      lectureModel.countDocuments({
+        courseId,
+        _id: { $in: updatedEnrollment.completedLectureIds },
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Lesson marked as completed.",
+      data: {
+        completedLectureIds: updatedEnrollment.completedLectureIds.map(
+          (id) => id.toString(),
+        ),
+        completedLessons,
+        totalLessons,
+        progress: totalLessons
+          ? Math.round((completedLessons / totalLessons) * 100)
+          : 0,
+      },
+    });
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,8 @@
 import courseModel from "../models/course.model.js";
+import enrollmentModel from "../models/enrollment.model.js";
+import lectureModel from "../models/lecture.model.js";
+import Assignment from "../models/assignment.model.js";
+import Submission from "../models/submission.model.js";
 
 export const getCourses = async (req, res, next) => {
   try {
@@ -40,17 +44,54 @@ export const getCourses = async (req, res, next) => {
 
     const skip = (page - 1) * limit;
 
-    const courses = await courseModel
-      .find(filter)
-      .populate("createdBy", "name email")
-      .skip(skip)
-      .limit(limit);
+    const [courses, totalCourses] = await Promise.all([
+      courseModel
+        .find(filter)
+        .populate("createdBy", "name")
+        .skip(skip)
+        .limit(limit),
+      courseModel.countDocuments(filter),
+    ]);
+
+    const courseIds = courses.map((course) => course._id);
+    const [enrollmentCounts, lectureCounts] = courseIds.length
+      ? await Promise.all([
+          enrollmentModel.aggregate([
+            { $match: { courseId: { $in: courseIds } } },
+            {
+              $lookup: {
+                from: "users",
+                localField: "studentId",
+                foreignField: "_id",
+                as: "enrolledUser",
+              },
+            },
+            { $unwind: "$enrolledUser" },
+            { $match: { "enrolledUser.role": "student" } },
+            { $group: { _id: "$courseId", count: { $sum: 1 } } },
+          ]),
+          lectureModel.aggregate([
+            { $match: { courseId: { $in: courseIds } } },
+            { $group: { _id: "$courseId", count: { $sum: 1 } } },
+          ]),
+        ])
+      : [[], []];
+    const enrollmentCountByCourse = new Map(
+      enrollmentCounts.map(({ _id, count }) => [_id.toString(), count]),
+    );
+    const lectureCountByCourse = new Map(
+      lectureCounts.map(({ _id, count }) => [_id.toString(), count]),
+    );
 
     res.status(200).json({
       message: "Courses fetched successfully",
-      data: courses,
+      data: courses.map((course) => ({
+        ...course.toObject(),
+        studentCount: enrollmentCountByCourse.get(course._id.toString()) || 0,
+        lessonCount: lectureCountByCourse.get(course._id.toString()) || 0,
+      })),
       currentPage: page,
-      totalpages: Math.ceil((await courseModel.countDocuments(filter)) / limit),
+      totalpages: Math.ceil(totalCourses / limit),
     });
   } catch (error) {
     next(error);
@@ -94,6 +135,12 @@ export const deleteCourse = async (req, res, next) => {
     }
 
     await courseModel.findByIdAndDelete(req.params.courseId);
+    await Promise.all([
+      enrollmentModel.deleteMany({ courseId: req.params.courseId }),
+      lectureModel.deleteMany({ courseId: req.params.courseId }),
+      Assignment.deleteMany({ courseId: req.params.courseId }),
+      Submission.deleteMany({ courseId: req.params.courseId }),
+    ]);
     res.status(200).json({
       message: "Course deleted successfully",
       data: course,

@@ -15,9 +15,27 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: [true, "Email already exists"],
   },
+  gender: {
+    type: String,
+    enum: ["male", "female", "non_binary", "prefer_not_to_say"],
+    default: "prefer_not_to_say",
+  },
+  termsAcceptedAt: {
+    type: Date,
+    default: null,
+  },
   password: {
     type: String,
     required: true,
+  },
+  profilePicture: {
+    type: Buffer,
+    default: null,
+  },
+  profilePictureContentType: {
+    type: String,
+    enum: ["image/jpeg", "image/png", "image/webp", null],
+    default: null,
   },
 });
 

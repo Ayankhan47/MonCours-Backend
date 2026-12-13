@@ -7,6 +7,11 @@ const lectureSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    moduleTitle: {
+      type: String,
+      trim: true,
+      default: "Course Lectures",
+    },
     description: {
       type: String,
       required: true,
